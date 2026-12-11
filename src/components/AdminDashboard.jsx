@@ -1,44 +1,77 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
-  QUESTIONS,
-  ANSWER_OPTIONS,
-  SCORE_PARAMETERS,
-  PILLAR_LIST,
-  ASPECT_LIST,
+  SCALE_QUESTIONS,
+  ESSAY_QUESTIONS,
+  SCALE_OPTIONS,
+  SCALE_CATEGORIES,
+  ESSAY_RUBRIC,
 } from "../data/testData";
-import { formatTime } from "../utils/scoring";
+import {
+  evaluateScaleResult,
+  evaluateEssayResult,
+  formatTime,
+} from "../utils/scoring";
 
-export default function AdminDashboard({ submissions, onClearAll }) {
+export default function AdminDashboard({
+  submissions,
+  onSaveEssayEvaluation,
+  onClearAll,
+}) {
   const [activeTab, setActiveTab] = useState("results");
-  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [draftGrades, setDraftGrades] = useState({});
+  const [saveMessage, setSaveMessage] = useState("");
+
+  const selectedRecord =
+    submissions.find((item) => item.id === selectedId) || null;
+
+  useEffect(() => {
+    if (selectedRecord) {
+      setDraftGrades(selectedRecord.essayGrades || {});
+      setSaveMessage("");
+    }
+  }, [selectedRecord]);
 
   const totalParticipants = submissions.length;
-  const averageScore =
+
+  const avgScaleAll =
     totalParticipants > 0
       ? (
-          submissions.reduce((acc, item) => acc + item.evaluation.totalScore, 0) /
-          totalParticipants
-        ).toFixed(1)
-      : 0;
+          submissions.reduce(
+            (acc, item) =>
+              acc + evaluateScaleResult(item.scaleAnswers).averageNum,
+            0
+          ) / totalParticipants
+        )
+          .toFixed(2)
+          .replace(".", ",")
+      : "0,00";
 
-  const optimalCount = submissions.filter(
-    (s) => s.evaluation.totalScore >= 46
+  const gradedParticipantsCount = submissions.filter(
+    (s) => evaluateEssayResult(s.essayGrades).isComplete
   ).length;
 
-  const getAnswerLabel = (question, rawScore) => {
-    if (typeof rawScore !== "number") return "Tidak Dijawab (0 poin)";
-    const found = ANSWER_OPTIONS.find((o) => o.score === rawScore);
-    const effective = question.reverseScore ? 3 - rawScore : rawScore;
-    return found
-      ? `${found.label} → Nilai: ${effective}/3`
-      : `Nilai: ${effective}/3`;
+  const getScaleLabel = (val) => {
+    if (typeof val !== "number") return "Tidak Dijawab";
+    const found = SCALE_OPTIONS.find((o) => o.value === val);
+    return found ? `${val} — ${found.label}` : `${val}`;
   };
 
-  const getAspectStatusClass = (pct) => {
-    if (pct >= 75) return "badge-normal";
-    if (pct >= 50) return "badge-mild";
-    if (pct >= 25) return "badge-moderate";
-    return "badge-severe";
+  const handleGradeChange = (questionId, field, value) => {
+    setDraftGrades((prev) => ({
+      ...prev,
+      [questionId]: {
+        ...(prev[questionId] || { score: "", note: "" }),
+        [field]: field === "score" ? (value === "" ? "" : Number(value)) : value,
+      },
+    }));
+    if (saveMessage) setSaveMessage("");
+  };
+
+  const handleSaveGrades = () => {
+    if (!selectedRecord) return;
+    onSaveEssayEvaluation(selectedRecord.id, draftGrades);
+    setSaveMessage("Penilaian & catatan esai berhasil disimpan.");
   };
 
   const handleExportCSV = () => {
@@ -52,25 +85,35 @@ export default function AdminDashboard({ submissions, onClearAll }) {
       "WhatsApp",
       "Waktu Submit",
       "Durasi",
-      "Skor Total (Max 60)",
-      "Kategori Hasil",
-      ...PILLAR_LIST.map((p) => `Pilar: ${p} (%)`),
-      ...ASPECT_LIST.map((a) => `Aspek: ${a} (%)`),
+      "Total Skala (Max 50)",
+      "Rata-rata Skala (1-5)",
+      "Kategori Frekuensi Skala",
+      "Total Esai (5-25)",
+      "Rata-rata Esai (1-5)",
+      "Status Penilaian Esai",
     ];
 
-    const rows = submissions.map((s) => [
-      `"${s.biodata.fullName}"`,
-      s.biodata.age,
-      s.biodata.gender,
-      `"${s.biodata.division}"`,
-      `"${s.biodata.whatsapp}"`,
-      `"${s.submittedAt}"`,
-      formatTime(s.durationUsed),
-      s.evaluation.totalScore,
-      `"${s.evaluation.category}"`,
-      ...PILLAR_LIST.map((p) => s.evaluation.pillars?.[p]?.percentage ?? 0),
-      ...ASPECT_LIST.map((a) => s.evaluation.aspects?.[a]?.percentage ?? 0),
-    ]);
+    const rows = submissions.map((s) => {
+      const scaleEval = evaluateScaleResult(s.scaleAnswers);
+      const essayEval = evaluateEssayResult(s.essayGrades);
+      return [
+        `"${s.biodata.fullName}"`,
+        s.biodata.age,
+        s.biodata.gender,
+        `"${s.biodata.division}"`,
+        `"${s.biodata.whatsapp}"`,
+        `"${s.submittedAt}"`,
+        formatTime(s.durationUsed),
+        scaleEval.totalScore,
+        `"${scaleEval.averageFormatted}"`,
+        `"${scaleEval.category}"`,
+        essayEval.gradedCount > 0 ? essayEval.totalScore : "-",
+        essayEval.gradedCount > 0 ? `"${essayEval.averageFormatted}"` : "-",
+        essayEval.isComplete
+          ? "Selesai Dinilai"
+          : `Dinilai ${essayEval.gradedCount}/5`,
+      ];
+    });
 
     const csvContent =
       "data:text/csv;charset=utf-8," +
@@ -79,7 +122,7 @@ export default function AdminDashboard({ submissions, onClearAll }) {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "Hasil_Asesmen_WHO_Gapai_Mentorship.csv");
+    link.setAttribute("download", "Hasil_Asesmen_Perilaku_Kerja_GAPAI.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -90,9 +133,10 @@ export default function AdminDashboard({ submissions, onClearAll }) {
       <div className="admin-header-bar">
         <div>
           <span className="step-badge">Panel Admin HRD</span>
-          <h2>Hasil &amp; Parameter Mental Health Test</h2>
+          <h2>Rekapitulasi Asesmen Perilaku &amp; Kesiapan Kerja</h2>
           <p className="muted-text">
-            Standar WHO-5 &amp; 14 Indikator Psikologis • PT Gapai Cita Rahardjo
+            PT Gapai Cita Rahardjo • Pembacaan berdampingan Bagian A (10 Skala)
+            &amp; Bagian B (5 Esai)
           </p>
         </div>
 
@@ -102,15 +146,15 @@ export default function AdminDashboard({ submissions, onClearAll }) {
             onClick={handleExportCSV}
             disabled={submissions.length === 0}
           >
-            Export CSV Lengkap
+            Export CSV
           </button>
           {submissions.length > 0 && (
             <button
               className="btn btn-outline-danger"
               onClick={() => {
-                if (window.confirm("Hapus semua data riwayat tes simulasi?")) {
+                if (window.confirm("Hapus semua data riwayat asesmen?")) {
                   onClearAll();
-                  setSelectedRecord(null);
+                  setSelectedId(null);
                 }
               }}
             >
@@ -120,21 +164,25 @@ export default function AdminDashboard({ submissions, onClearAll }) {
         </div>
       </div>
 
+      {/* Ringkasan Statistik */}
       <div className="stats-grid">
         <div className="card stat-card">
-          <span className="stat-label">Total Peserta Tes</span>
+          <span className="stat-label">Total Responden</span>
           <strong className="stat-value">{totalParticipants} Orang</strong>
         </div>
         <div className="card stat-card">
-          <span className="stat-label">Rata-rata Skor Kesiapan</span>
-          <strong className="stat-value">{averageScore} / 60</strong>
+          <span className="stat-label">Rata-rata Skala Perilaku (1–5)</span>
+          <strong className="stat-value">{avgScaleAll} / 5,00</strong>
         </div>
         <div className="card stat-card">
-          <span className="stat-label">Sangat Optimal / Siap Live</span>
-          <strong className="stat-value">{optimalCount} Peserta</strong>
+          <span className="stat-label">Esai Selesai Dinilai HRD</span>
+          <strong className="stat-value">
+            {gradedParticipantsCount} / {totalParticipants} Peserta
+          </strong>
         </div>
       </div>
 
+      {/* Tab Navigasi */}
       <div className="tab-bar">
         <button
           className={`tab-btn ${activeTab === "results" ? "tab-active" : ""}`}
@@ -146,18 +194,19 @@ export default function AdminDashboard({ submissions, onClearAll }) {
           className={`tab-btn ${activeTab === "parameters" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("parameters")}
         >
-          Standar WHO, 3 Pilar &amp; 14 Parameter
+          Pengolahan Skor, Rubrik Esai &amp; Panduan HRD
         </button>
       </div>
 
+      {/* TAB 1: DAFTAR HASIL PESERTA */}
       {activeTab === "results" && (
         <div className="card table-card">
           {submissions.length === 0 ? (
             <div className="empty-state">
-              <p>Belum ada data peserta yang menyelesaikan tes.</p>
+              <p>Belum ada data responden yang menyelesaikan asesmen.</p>
               <small>
-                Lakukan simulasi pengisian tes pada halaman Beranda untuk melihat
-                pemetaan 3 Pilar &amp; 14 Sub-Aspek di sini.
+                Silakan lakukan pengisian dari halaman Beranda untuk melihat
+                hasil skala dan menilai jawaban esai di sini.
               </small>
             </div>
           ) : (
@@ -168,47 +217,75 @@ export default function AdminDashboard({ submissions, onClearAll }) {
                     <th>No</th>
                     <th>Biodata Peserta</th>
                     <th>Divisi / Posisi</th>
-                    <th>Durasi</th>
-                    <th>Skor Total</th>
-                    <th>Parameter Hasil</th>
+                    <th>Rata-rata Skala (A)</th>
+                    <th>Kategori Deskriptif Skala</th>
+                    <th>Skor Esai (B)</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {submissions.map((item, idx) => (
-                    <tr key={item.id}>
-                      <td>{idx + 1}</td>
-                      <td>
-                        <strong>{item.biodata.fullName}</strong>
-                        <div className="table-sub">
-                          {item.biodata.gender}, {item.biodata.age} th •{" "}
-                          {item.biodata.whatsapp}
-                        </div>
-                        <div className="table-sub">{item.submittedAt}</div>
-                      </td>
-                      <td>{item.biodata.division}</td>
-                      <td>{formatTime(item.durationUsed)}</td>
-                      <td>
-                        <strong className="score-highlight">
-                          {item.evaluation.totalScore}
-                        </strong>{" "}
-                        / {item.evaluation.maxScore}
-                      </td>
-                      <td>
-                        <span className={`badge ${item.evaluation.badgeClass}`}>
-                          {item.evaluation.category}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          className="btn btn-primary btn-sm"
-                          onClick={() => setSelectedRecord(item)}
-                        >
-                          Detail 14 Aspek &amp; Jawaban
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {submissions.map((item, idx) => {
+                    const scaleEval = evaluateScaleResult(item.scaleAnswers);
+                    const essayEval = evaluateEssayResult(item.essayGrades);
+
+                    return (
+                      <tr key={item.id}>
+                        <td>{idx + 1}</td>
+                        <td>
+                          <strong>{item.biodata.fullName}</strong>
+                          <div className="table-sub">
+                            {item.biodata.gender}, {item.biodata.age} th •{" "}
+                            {item.biodata.whatsapp}
+                          </div>
+                          <div className="table-sub">
+                            {item.submittedAt} ({formatTime(item.durationUsed)})
+                          </div>
+                        </td>
+                        <td>{item.biodata.division}</td>
+                        <td>
+                          <strong className="score-highlight">
+                            {scaleEval.averageFormatted}
+                          </strong>{" "}
+                          / 5,00
+                          <div className="table-sub">
+                            Total: {scaleEval.totalScore}/{scaleEval.maxScore}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`badge ${scaleEval.badgeClass}`}>
+                            {scaleEval.category}
+                          </span>
+                        </td>
+                        <td>
+                          {essayEval.gradedCount === 0 ? (
+                            <span className="badge badge-mild">
+                              Belum Dinilai (0/5)
+                            </span>
+                          ) : (
+                            <div>
+                              <strong className="score-highlight">
+                                {essayEval.totalScore} / {essayEval.maxScore}
+                              </strong>{" "}
+                              <span className="table-sub">
+                                (Rata-rata: {essayEval.averageFormatted})
+                              </span>
+                              <div className="table-sub">
+                                Dinilai: {essayEval.gradedCount}/5 butir
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <button
+                            className="btn btn-primary btn-sm"
+                            onClick={() => setSelectedId(item.id)}
+                          >
+                            Tinjau &amp; Nilai Esai
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -216,25 +293,22 @@ export default function AdminDashboard({ submissions, onClearAll }) {
         </div>
       )}
 
+      {/* TAB 2: PENGOLAHAN SKOR & RUBRIK ESAI */}
       {activeTab === "parameters" && (
         <div className="parameters-section">
           <div className="card">
-            <h3>Parameter Klasifikasi Skor Kesiapan &amp; Kesehatan Mental (0 – 60)</h3>
+            <h3>A. Pengolahan Skor Skala 1–5 (Rentang Deskriptif Sementara)</h3>
             <p className="muted-text" style={{ marginBottom: "1rem" }}>
-              Skor dihitung dari 20 butir terstandar (bobot 0–3 per soal dengan
-              penyesuaian <em>reverse-scoring</em> pada indikator negatif). Semakin tinggi
-              skor, semakin optimal kondisi emosi, kepribadian, dan kognitif peserta.
+              Dihitung dari rata-rata 10 butir skala (total skor dibagi 10).
+              Rentang berikut merupakan kategori deskriptif sementara untuk
+              bahan diskusi pengembangan, bukan norma psikologis klinis.
             </p>
             <div className="param-grid">
-              {SCORE_PARAMETERS.map((p) => (
-                <div key={p.level} className="param-box">
+              {SCALE_CATEGORIES.map((cat) => (
+                <div key={cat.range} className="param-box">
                   <div className="param-box-head">
-                    <span className={`badge ${p.badgeClass}`}>{p.level}</span>
-                    <strong>Skor: {p.range}</strong>
-                  </div>
-                  <p>{p.description}</p>
-                  <div className="param-rec">
-                    <strong>Rekomendasi HRD:</strong> {p.recommendation}
+                    <span className={`badge ${cat.badgeClass}`}>{cat.level}</span>
+                    <strong>Skor: {cat.range}</strong>
                   </div>
                 </div>
               ))}
@@ -242,161 +316,243 @@ export default function AdminDashboard({ submissions, onClearAll }) {
           </div>
 
           <div className="card" style={{ marginTop: "1.5rem" }}>
-            <h3>Struktur 3 Pilar &amp; 14 Sub-Aspek (Standar WHO &amp; Psikometri)</h3>
+            <h3>B. Rubrik Penilaian Jawaban Esai (Skor 1–5 Per Soal)</h3>
+            <p className="muted-text" style={{ marginBottom: "1rem" }}>
+              Total skor esai berada pada rentang 5–25 (rata-rata = total dibagi
+              5). Nilai didasarkan pada bukti dalam jawaban, bukan kesamaan kata
+              kunci.
+            </p>
+            <div className="rubric-list">
+              {ESSAY_RUBRIC.map((r) => (
+                <div key={r.score} className="param-box">
+                  <div className="param-box-head">
+                    <strong>{r.label}</strong>
+                    <span className="question-tag">{r.summary}</span>
+                  </div>
+                  <p style={{ marginBottom: 0 }}>{r.traits}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card" style={{ marginTop: "1.5rem" }}>
+            <h3>C. Catatan Penggunaan yang Bertanggung Jawab</h3>
             <ul className="ref-list">
               <li>
-                <strong>1. Pilar Kondisi Emosi &amp; Psikologis (Soal 1–8):</strong>{" "}
-                Mengukur <em>Agresivitas</em> (Buss-Perry), <em>Stabilitas Emosi</em>{" "}
-                (IPIP Big Five &amp; DASS-21), <em>Stress Management</em> (DASS-21 &amp; WHO-5),{" "}
-                <em>Impulsif</em> (Barratt BIS-11), <em>Adaptif</em>, dan{" "}
-                <em>Motivasi</em> (WHO-5 Well-Being Index).
+                Baca hasil skala dan esai secara berdampingan. Perbedaan antara
+                jawaban skala dan esai menjadi bahan klarifikasi dalam
+                percakapan, bukan otomatis dianggap ketidakkonsistenan.
               </li>
               <li>
-                <strong>2. Pilar Sikap &amp; Kepribadian (Soal 9–14):</strong>{" "}
-                Mengukur <em>Self-Esteem</em> (Rosenberg Self-Esteem Scale),{" "}
-                <em>Integritas</em> (HEXACO Honesty-Humility), <em>Responsibility</em>, dan{" "}
-                <em>Kedisiplinan</em> (IPIP Conscientiousness).
+                Jangan menggunakan skor sebagai diagnosis klinis, label
+                kepribadian, atau satu-satunya dasar keputusan rekrutmen,
+                promosi, sanksi, maupun pemutusan hubungan kerja.
               </li>
               <li>
-                <strong>3. Pilar Mental &amp; Kognitif (Soal 15–20):</strong>{" "}
-                Mengukur <em>Konsentrasi</em> (Cognitive Failures Questionnaire),{" "}
-                <em>Ketelitian</em> (IPIP Orderliness), <em>Daya Tahan</em> (Duckworth Grit
-                &amp; CD-RISC), serta <em>Critical Thinking</em> (Watson-Glaser).
+                Pertimbangkan faktor organisasi: beban kerja, kejelasan peran,
+                kecukupan pelatihan, sumber daya, kepemimpinan, dan komunikasi
+                lintas divisi.
               </li>
             </ul>
           </div>
         </div>
       )}
 
-      {/* MODAL DETAIL EVALUASI 3 PILAR, 14 ASPEK & 20 JAWABAN */}
+      {/* MODAL DETAIL & PENILAIAN ESAI PESERTA */}
       {selectedRecord && (
-        <div className="modal-backdrop" onClick={() => setSelectedRecord(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" onClick={() => setSelectedId(null)}>
+          <div
+            className="modal-content modal-wide"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div>
-                <h3>Profil Asesmen: {selectedRecord.biodata.fullName}</h3>
+                <h3>Tinjauan Asesmen: {selectedRecord.biodata.fullName}</h3>
                 <span className="muted-text">
-                  {selectedRecord.biodata.division} • Usia {selectedRecord.biodata.age} th
-                  • WA: {selectedRecord.biodata.whatsapp}
+                  {selectedRecord.biodata.division} • Usia{" "}
+                  {selectedRecord.biodata.age} th • WA:{" "}
+                  {selectedRecord.biodata.whatsapp}
                 </span>
               </div>
               <button
                 className="btn btn-ghost"
-                onClick={() => setSelectedRecord(null)}
+                onClick={() => setSelectedId(null)}
               >
                 ✕ Tutup
               </button>
             </div>
 
             <div className="modal-body">
-              <div className="eval-summary-box">
-                <div className="eval-score-row">
-                  <div>
-                    <span className="muted-text">Total Skor Keseluruhan</span>
-                    <h4>
-                      {selectedRecord.evaluation.totalScore} /{" "}
-                      {selectedRecord.evaluation.maxScore} Poin (
-                      {selectedRecord.evaluation.percentage}%)
+              {(() => {
+                const scaleEval = evaluateScaleResult(
+                  selectedRecord.scaleAnswers
+                );
+                const essayEval = evaluateEssayResult(draftGrades);
+
+                return (
+                  <>
+                    {/* RINGKASAN BERDAMPINGAN SKALA & ESAI */}
+                    <div className="side-by-side-summary">
+                      <div className="eval-summary-box">
+                        <span className="step-badge">Bagian A • Skala 1–5</span>
+                        <h4 style={{ marginTop: "8px" }}>
+                          Rata-rata: {scaleEval.averageFormatted} / 5,00
+                        </h4>
+                        <p className="muted-text">
+                          Total Skor: {scaleEval.totalScore} /{" "}
+                          {scaleEval.maxScore}
+                        </p>
+                        <div style={{ marginTop: "8px" }}>
+                          <span className={`badge ${scaleEval.badgeClass}`}>
+                            {scaleEval.category}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="eval-summary-box">
+                        <span className="step-badge">Bagian B • Esai (1–5)</span>
+                        <h4 style={{ marginTop: "8px" }}>
+                          {essayEval.gradedCount > 0
+                            ? `Total: ${essayEval.totalScore} / ${essayEval.maxScore} (Rata-rata: ${essayEval.averageFormatted})`
+                            : "Belum Dinilai"}
+                        </h4>
+                        <p className="muted-text">
+                          Progres Penilaian HRD: {essayEval.gradedCount} dari{" "}
+                          {essayEval.totalItems} soal esai
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* RINCIAN BAGIAN A: 10 BUTIR SKALA */}
+                    <h4>Bagian A — Jawaban 10 Pertanyaan Skala</h4>
+                    <div className="answer-detail-list">
+                      {SCALE_QUESTIONS.map((q) => {
+                        const val = selectedRecord.scaleAnswers?.[q.id];
+                        return (
+                          <div key={q.id} className="answer-detail-item">
+                            <div className="ans-q">
+                              <strong>
+                                {q.id}. [{q.indicator}]
+                              </strong>{" "}
+                              {q.question}
+                            </div>
+                            <div className="ans-val">
+                              Skor: <strong>{getScaleLabel(val)}</strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* RINCIAN & PENILAIAN BAGIAN B: 5 ESAI */}
+                    <h4 style={{ marginTop: "1.75rem" }}>
+                      Bagian B — Jawaban &amp; Penilaian Rubrik 5 Pertanyaan Esai
                     </h4>
-                  </div>
-                  <span
-                    className={`badge ${selectedRecord.evaluation.badgeClass}`}
-                  >
-                    {selectedRecord.evaluation.category}
-                  </span>
-                </div>
-                <p>{selectedRecord.evaluation.description}</p>
-                <div className="param-rec">
-                  <strong>Rekomendasi HRD:</strong>{" "}
-                  {selectedRecord.evaluation.recommendation}
-                </div>
-              </div>
+                    <div className="answer-detail-list">
+                      {ESSAY_QUESTIONS.map((q) => {
+                        const userText =
+                          selectedRecord.essayAnswers?.[q.id] || "";
+                        const currentGrade = draftGrades[q.id] || {
+                          score: "",
+                          note: "",
+                        };
 
-              {/* RINGKASAN 3 PILAR UTAMA */}
-              <h4>Skor 3 Pilar Utama</h4>
-              <div className="pillar-grid">
-                {PILLAR_LIST.map((pillarName) => {
-                  const pData = selectedRecord.evaluation.pillars?.[pillarName] || {
-                    score: 0,
-                    max: 0,
-                    percentage: 0,
-                  };
-                  return (
-                    <div key={pillarName} className="dim-item">
-                      <strong>{pillarName}</strong>
-                      <div className="dim-score">
-                        {pData.score} / {pData.max} ({pData.percentage}%)
-                      </div>
-                      <div className="mini-bar-track">
-                        <div
-                          className="mini-bar-fill"
-                          style={{ width: `${pData.percentage}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                        return (
+                          <div key={q.id} className="essay-review-card">
+                            <div className="ans-q">
+                              <strong>
+                                {q.id}. [{q.competency}]
+                              </strong>{" "}
+                              {q.question}
+                            </div>
 
-              {/* BREAKDOWN 14 SUB-ASPEK */}
-              <h4 style={{ marginTop: "1.5rem" }}>
-                Pemetaan 14 Indikator Psikologis, Kepribadian &amp; Kognitif
-              </h4>
-              <div className="aspect-grid">
-                {ASPECT_LIST.map((aspectName) => {
-                  const aData = selectedRecord.evaluation.aspects?.[aspectName] || {
-                    score: 0,
-                    max: 3,
-                    percentage: 0,
-                    ref: "",
-                  };
-                  return (
-                    <div key={aspectName} className="aspect-item">
-                      <div className="aspect-head">
-                        <strong>{aspectName}</strong>
-                        <span
-                          className={`badge ${getAspectStatusClass(
-                            aData.percentage
-                          )}`}
-                        >
-                          {aData.percentage}%
-                        </span>
-                      </div>
-                      <div className="mini-bar-track">
-                        <div
-                          className="mini-bar-fill"
-                          style={{ width: `${aData.percentage}%` }}
-                        />
-                      </div>
-                      <small className="muted-text">
-                        Skor {aData.score}/{aData.max} • {aData.ref}
-                      </small>
-                    </div>
-                  );
-                })}
-              </div>
+                            <div className="participant-essay-box">
+                              <span className="essay-box-label">
+                                Jawaban Responden:
+                              </span>
+                              <p>
+                                {userText.trim()
+                                  ? userText
+                                  : "(Tidak ada jawaban / waktu habis)"}
+                              </p>
+                            </div>
 
-              {/* RINCIAN 20 JAWABAN */}
-              <h4 style={{ marginTop: "1.5rem" }}>Rincian Jawaban (20 Soal)</h4>
-              <div className="answer-detail-list">
-                {QUESTIONS.map((q, index) => {
-                  const ansScore = selectedRecord.answers[q.id];
-                  return (
-                    <div key={q.id} className="answer-detail-item">
-                      <div className="ans-q">
-                        <strong>
-                          {index + 1}. [{q.aspect} • {q.reference}]
-                        </strong>{" "}
-                        {q.question}
-                      </div>
-                      <div className="ans-val">
-                        Jawaban:{" "}
-                        <strong>{getAnswerLabel(q, ansScore)}</strong>
-                      </div>
+                            <div className="hrd-guide-box">
+                              <div>
+                                <strong>Fokus Penilaian:</strong> {q.focus}
+                              </div>
+                              <div style={{ marginTop: "4px" }}>
+                                <strong>Panduan Indikator:</strong> {q.guide}
+                              </div>
+                            </div>
+
+                            <div className="grading-controls">
+                              <div className="form-group">
+                                <label>Skor Rubrik (1–5)</label>
+                                <select
+                                  value={currentGrade.score}
+                                  onChange={(e) =>
+                                    handleGradeChange(
+                                      q.id,
+                                      "score",
+                                      e.target.value
+                                    )
+                                  }
+                                >
+                                  <option value="">-- Pilih Skor --</option>
+                                  {ESSAY_RUBRIC.map((r) => (
+                                    <option key={r.score} value={r.score}>
+                                      {r.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="form-group" style={{ flex: 1 }}>
+                                <label>Alasan Pemberian Skor / Catatan HRD</label>
+                                <input
+                                  type="text"
+                                  placeholder="Catat bukti perilaku atau hal yang perlu diklarifikasi..."
+                                  value={currentGrade.note || ""}
+                                  onChange={(e) =>
+                                    handleGradeChange(
+                                      q.id,
+                                      "note",
+                                      e.target.value
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
-              </div>
+
+                    {saveMessage && (
+                      <div
+                        className="info-callout"
+                        style={{ marginTop: "14px" }}
+                      >
+                        <strong>✓ {saveMessage}</strong>
+                      </div>
+                    )}
+
+                    <div
+                      className="btn-group-row"
+                      style={{ marginTop: "18px" }}
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleSaveGrades}
+                      >
+                        Simpan Penilaian &amp; Catatan Esai
+                      </button>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

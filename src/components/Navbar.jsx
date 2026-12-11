@@ -24,35 +24,43 @@ export default function Navbar({
             <div className="brand-logo-fallback">GM</div>
           )}
           <div className="brand-text">
-            <h1 className="brand-title">Mental Health Test by Gapai Mentorship</h1>
-            <span className="brand-subtitle">PT Gapai Cita Rahardjo • HR &amp; Talent Assessment</span>
+            <h1 className="brand-title">
+              Asesmen Perilaku &amp; Kesiapan Kerja
+            </h1>
+            <span className="brand-subtitle">
+              PT Gapai Cita Rahardjo • Gapai Mentorship
+            </span>
           </div>
         </div>
 
         <div className="nav-actions">
           {currentView !== "home" && !isAdminLoggedIn && (
             <button className="btn btn-ghost" onClick={onGoHome}>
-              Beranda Tes
+              Beranda Asesmen
             </button>
           )}
 
           {isAdminLoggedIn ? (
             <>
               <button
-                className={`btn ${currentView === "admin-dashboard" ? "btn-primary" : "btn-ghost"}`}
+                className={`btn ${
+                  currentView === "admin-dashboard"
+                    ? "btn-primary"
+                    : "btn-ghost"
+                }`}
                 onClick={onGoAdmin}
               >
                 Dashboard Admin
               </button>
-              <button className="btn btn-outline-danger" onClick={onLogoutAdmin}>
+              <button
+                className="btn btn-outline-danger"
+                onClick={onLogoutAdmin}
+              >
                 Keluar Admin
               </button>
             </>
           ) : (
-            <button
-              className="btn btn-secondary"
-              onClick={onGoAdmin}
-            >
+            <button className="btn btn-secondary" onClick={onGoAdmin}>
               Login Admin
             </button>
           )}

@@ -5,12 +5,11 @@ import QuizPage from "./components/QuizPage";
 import ThankYouPage from "./components/ThankYouPage";
 import AdminLogin from "./components/AdminLogin";
 import AdminDashboard from "./components/AdminDashboard";
-import { evaluateTestResult } from "./utils/scoring";
 
-const STORAGE_KEY = "gapai_mental_health_submissions_v1";
+const STORAGE_KEY = "gapai_perilaku_kesiapan_kerja_v1";
 
 export default function App() {
-  const [view, setView] = useState("home"); // "home" | "quiz" | "thankyou" | "admin-login" | "admin-dashboard"
+  const [view, setView] = useState("home");
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [currentBiodata, setCurrentBiodata] = useState(null);
   const [lastSubmission, setLastSubmission] = useState(null);
@@ -34,25 +33,37 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleFinishTest = (answers, durationUsed, autoSubmitted) => {
-    const evaluation = evaluateTestResult(answers);
+  const handleFinishTest = (
+    { scaleAnswers, essayAnswers },
+    durationUsed,
+    autoSubmitted
+  ) => {
     const newRecord = {
       id: Date.now(),
       biodata: currentBiodata,
-      answers,
+      scaleAnswers,
+      essayAnswers,
+      essayGrades: {},
       durationUsed,
       autoSubmitted,
       submittedAt: new Date().toLocaleString("id-ID", {
         dateStyle: "medium",
         timeStyle: "short",
       }),
-      evaluation,
     };
 
     setSubmissions((prev) => [newRecord, ...prev]);
     setLastSubmission(newRecord);
     setView("thankyou");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSaveEssayEvaluation = (submissionId, essayGrades) => {
+    setSubmissions((prev) =>
+      prev.map((item) =>
+        item.id === submissionId ? { ...item, essayGrades } : item
+      )
+    );
   };
 
   const handleGoAdmin = () => {
@@ -112,6 +123,7 @@ export default function App() {
         {view === "admin-dashboard" && isAdminLoggedIn && (
           <AdminDashboard
             submissions={submissions}
+            onSaveEssayEvaluation={handleSaveEssayEvaluation}
             onClearAll={() => setSubmissions([])}
           />
         )}

@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { TEST_DURATION_SECONDS } from "../data/testData";
+import { formatTime } from "../utils/scoring";
 
 export default function InstructionBiodata({ onStartTest }) {
   const [biodata, setBiodata] = useState({
@@ -36,52 +38,58 @@ export default function InstructionBiodata({ onStartTest }) {
     <div className="container page-section">
       <div className="hero-banner">
         <span className="hero-pill">
-          Standar WHO-5 &amp; Asesmen Psikologis PT Gapai Cita Rahardjo
+          Pemetaan Kebiasaan Kerja &amp; Kesiapan Kerja • 10 Skala + 5 Esai
         </span>
-        <h2>Mental Health Test by Gapai Mentorship</h2>
+        <h2>Asesmen Perilaku Kerja dan Kesiapan Kerja</h2>
         <p>
-          Evaluasi terstandar untuk mengukur <strong>Kondisi Emosi &amp; Psikologis</strong>,{" "}
-          <strong>Sikap &amp; Kepribadian</strong>, serta{" "}
-          <strong>Mental &amp; Kognitif</strong> karyawan dan kandidat.
+          Instrumen pemetaan kebiasaan kerja sehari-hari, pengelolaan tugas,
+          komunikasi, dan penyelesaian masalah di{" "}
+          <strong>PT Gapai Cita Rahardjo</strong> sebagai bahan diskusi
+          pengembangan individu dan sistem kerja.
         </p>
       </div>
 
       <div className="grid-two-col">
         <div className="card instruction-card">
           <div className="card-header">
-            <span className="step-badge">Panduan</span>
-            <h3>Instruksi Pengisian Biodata &amp; Pengerjaan Tes</h3>
+            <span className="step-badge">Script &amp; Panduan</span>
+            <h3>Petunjuk Pengisian Biodata &amp; Asesmen</h3>
           </div>
 
           <ol className="instruction-list">
             <li>
-              <strong>Lengkapi Biodata:</strong> Isi nama lengkap, usia, jenis kelamin,
-              divisi/posisi (atau status pelamar/magang), serta kontak aktif pada formulir di samping.
+              <strong>Tujuan &amp; Sifat Asesmen:</strong> Kegiatan ini bukan
+              ujian dengan jawaban benar atau salah dan{" "}
+              <strong>bukan alat diagnosis kesehatan mental</strong>. Hasilnya
+              digunakan untuk memahami pola kerja dan kebutuhan pengembangan.
             </li>
             <li>
-              <strong>3 Pilar Penilaian (20 Soal):</strong> Tes mencakup 14 indikator
-              terstandar (<em>WHO-5, DASS-21, IPIP Big Five, Rosenberg, BIS-11, &amp; CFQ</em>)
-              yang terbagi dalam aspek Emosi, Kepribadian, dan Kognitif.
+              <strong>Bagian A — 10 Pertanyaan Skala (1–5):</strong> Pilih satu
+              angka berdasarkan frekuensi perilaku Anda selama{" "}
+              <strong>4 minggu terakhir</strong> (1 = Tidak Pernah, 2 = Jarang,
+              3 = Kadang-kadang, 4 = Sering, 5 = Selalu/Hampir Selalu).
             </li>
             <li>
-              <strong>Durasi Pengerjaan 5 Menit:</strong> Waktu pengerjaan adalah{" "}
-              <strong>05:00 menit</strong> sejak tombol <em>Mulai Tes Sekarang</em> ditekan.
-              Sistem akan menyimpan jawaban secara otomatis saat waktu berakhir.
+              <strong>Bagian B — 5 Pertanyaan Esai:</strong> Tuliskan jawaban
+              singkat dan jelas dengan bahasa Anda sendiri (situasi nyata,
+              langkah yang diambil, alasan, dan tindak lanjutnya). Anda tidak
+              perlu membagikan pengalaman pribadi yang sensitif.
             </li>
             <li>
-              <strong>Objektivitas Jawaban:</strong> Pilih skala yang paling sesuai dengan
-              kondisi dan kebiasaan Anda dalam <strong>2 minggu terakhir</strong>.
+              <strong>Durasi Pengerjaan ({formatTime(TEST_DURATION_SECONDS)} Menit):</strong>{" "}
+              Waktu berjalan sejak tombol <em>Mulai Asesmen Sekarang</em>{" "}
+              ditekan dan akan tersimpan otomatis ketika waktu habis.
             </li>
             <li>
-              <strong>Akses Hasil Khusus Admin:</strong> Skor akhir dan pemetaan 14
-              parameter evaluasi bersifat rahasia dan hanya dapat diakses oleh{" "}
-              <strong>Admin / HRD PT Gapai Cita Rahardjo</strong>.
+              <strong>Kerahasiaan Data:</strong> Jawaban dan hasil tinjauan
+              hanya diakses oleh <strong>Tim HRD / Admin</strong> untuk bahan
+              evaluasi serta perbaikan dukungan kerja.
             </li>
           </ol>
 
           <div className="info-callout">
-            <strong>Kesiapan Simulasi:</strong> Pastikan Anda berada di lingkungan kondusif
-            sebelum memulai hitungan mundur 5 menit.
+            <strong>Catatan:</strong> Bacalah setiap pernyataan dan studi kasus
+            dengan saksama sebelum memilih skala atau menuliskan uraian jawaban.
           </div>
         </div>
 
@@ -100,7 +108,7 @@ export default function InstructionBiodata({ onStartTest }) {
                 id="fullName"
                 name="fullName"
                 type="text"
-                placeholder="Contoh: Syifa Azzahra"
+                placeholder="Contoh: Syifa Ayu"
                 value={biodata.fullName}
                 onChange={handleChange}
               />
@@ -141,7 +149,7 @@ export default function InstructionBiodata({ onStartTest }) {
                 id="division"
                 name="division"
                 type="text"
-                placeholder="Contoh: Web Dev & IT Creative / Magang"
+                placeholder="Contoh: Web Dev & IT Creative / Operasional / Magang"
                 value={biodata.division}
                 onChange={handleChange}
               />
@@ -174,7 +182,7 @@ export default function InstructionBiodata({ onStartTest }) {
             </div>
 
             <button type="submit" className="btn btn-primary btn-block btn-lg">
-              Mulai Tes Sekarang (Durasi 05:00) →
+              Mulai Asesmen Sekarang (Durasi {formatTime(TEST_DURATION_SECONDS)}) →
             </button>
           </form>
         </div>

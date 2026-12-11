@@ -1,24 +1,31 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  QUESTIONS,
-  ANSWER_OPTIONS,
+  SCALE_QUESTIONS,
+  ESSAY_QUESTIONS,
+  SCALE_OPTIONS,
   TEST_DURATION_SECONDS,
 } from "../data/testData";
 import { formatTime } from "../utils/scoring";
 
 export default function QuizPage({ biodata, onFinishTest }) {
-  const [answers, setAnswers] = useState({});
+  const [scaleAnswers, setScaleAnswers] = useState({});
+  const [essayAnswers, setEssayAnswers] = useState({});
   const [timeLeft, setTimeLeft] = useState(TEST_DURATION_SECONDS);
   const [showMissingAlert, setShowMissingAlert] = useState(false);
 
-  const answersRef = useRef(answers);
+  const scaleRef = useRef(scaleAnswers);
+  const essayRef = useRef(essayAnswers);
   const submittedRef = useRef(false);
 
   useEffect(() => {
-    answersRef.current = answers;
-  }, [answers]);
+    scaleRef.current = scaleAnswers;
+  }, [scaleAnswers]);
 
-  // Countdown Timer 5 Menit (auto-submit jika waktu habis)
+  useEffect(() => {
+    essayRef.current = essayAnswers;
+  }, [essayAnswers]);
+
+  // Countdown Timer (Auto-submit saat waktu habis)
   useEffect(() => {
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -26,7 +33,14 @@ export default function QuizPage({ biodata, onFinishTest }) {
           clearInterval(timer);
           if (!submittedRef.current) {
             submittedRef.current = true;
-            onFinishTest(answersRef.current, TEST_DURATION_SECONDS, true);
+            onFinishTest(
+              {
+                scaleAnswers: scaleRef.current,
+                essayAnswers: essayRef.current,
+              },
+              TEST_DURATION_SECONDS,
+              true
+            );
           }
           return 0;
         }
@@ -37,22 +51,39 @@ export default function QuizPage({ biodata, onFinishTest }) {
     return () => clearInterval(timer);
   }, [onFinishTest]);
 
-  // Daftar soal yang belum dijawab
-  const unansweredQuestions = QUESTIONS.filter(
-    (q) => typeof answers[q.id] !== "number"
+  const missingScale = SCALE_QUESTIONS.filter(
+    (q) => typeof scaleAnswers[q.id] !== "number"
   );
-  const answeredCount = QUESTIONS.length - unansweredQuestions.length;
-  const totalQuestions = QUESTIONS.length;
-  const progressPercent = Math.round((answeredCount / totalQuestions) * 100);
+  const missingEssay = ESSAY_QUESTIONS.filter(
+    (q) => !(essayAnswers[q.id] || "").trim()
+  );
+
+  const totalItems = SCALE_QUESTIONS.length + ESSAY_QUESTIONS.length; // 15
+  const totalMissing = missingScale.length + missingEssay.length;
+  const answeredCount = totalItems - totalMissing;
+  const progressPercent = Math.round((answeredCount / totalItems) * 100);
   const isTimeCritical = timeLeft <= 60;
 
-  const handleSelectOption = (questionId, score) => {
-    setAnswers((prev) => {
-      const updated = { ...prev, [questionId]: score };
-      const remaining = QUESTIONS.filter(
+  const handleSelectScale = (questionId, value) => {
+    setScaleAnswers((prev) => {
+      const updated = { ...prev, [questionId]: value };
+      const remScale = SCALE_QUESTIONS.filter(
         (q) => typeof updated[q.id] !== "number"
       );
-      if (remaining.length === 0) {
+      if (remScale.length === 0 && missingEssay.length === 0) {
+        setShowMissingAlert(false);
+      }
+      return updated;
+    });
+  };
+
+  const handleChangeEssay = (questionId, text) => {
+    setEssayAnswers((prev) => {
+      const updated = { ...prev, [questionId]: text };
+      const remEssay = ESSAY_QUESTIONS.filter(
+        (q) => !(updated[q.id] || "").trim()
+      );
+      if (missingScale.length === 0 && remEssay.length === 0) {
         setShowMissingAlert(false);
       }
       return updated;
@@ -60,12 +91,14 @@ export default function QuizPage({ biodata, onFinishTest }) {
   };
 
   const handleManualSubmit = () => {
-    if (unansweredQuestions.length > 0) {
+    if (totalMissing > 0) {
       setShowMissingAlert(true);
 
-      // Scroll otomatis ke soal pertama yang belum dijawab
-      const firstMissing = unansweredQuestions[0];
-      const targetEl = document.getElementById(`question-card-${firstMissing.id}`);
+      const firstMissingId =
+        missingScale.length > 0 ? missingScale[0].id : missingEssay[0].id;
+      const targetEl = document.getElementById(
+        `question-card-${firstMissingId}`
+      );
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
       }
@@ -75,13 +108,18 @@ export default function QuizPage({ biodata, onFinishTest }) {
     if (!submittedRef.current) {
       submittedRef.current = true;
       const durationUsed = TEST_DURATION_SECONDS - timeLeft;
-      onFinishTest(answers, durationUsed, false);
+      onFinishTest(
+        { scaleAnswers, essayAnswers },
+        durationUsed,
+        false
+      );
     }
   };
 
-  const missingNumbersText = unansweredQuestions
-    .map((q) => `No. ${q.id}`)
-    .join(", ");
+  const missingNumbersList = [
+    ...missingScale.map((q) => `No. ${q.id} (Skala)`),
+    ...missingEssay.map((q) => `No. ${q.id} (Esai)`),
+  ].join(", ");
 
   return (
     <div className="container page-section">
@@ -94,9 +132,9 @@ export default function QuizPage({ biodata, onFinishTest }) {
 
         <div className="quiz-progress-box">
           <div className="progress-label">
-            <span>Progres Pengerjaan</span>
+            <span>Progres Pengisian (10 Skala + 5 Esai)</span>
             <strong>
-              {answeredCount} / {totalQuestions} Soal ({progressPercent}%)
+              {answeredCount} / {totalItems} Butir ({progressPercent}%)
             </strong>
           </div>
           <div className="progress-track">
@@ -113,11 +151,20 @@ export default function QuizPage({ biodata, onFinishTest }) {
         </div>
       </div>
 
-      {/* Daftar 20 Soal */}
+      {/* BAGIAN A: 10 PERTANYAAN SKALA */}
+      <div className="section-divider-card">
+        <span className="step-badge">Bagian A • 10 Pertanyaan Skala</span>
+        <h3>Frekuensi Perilaku Kerja (4 Minggu Terakhir)</h3>
+        <p className="muted-text">
+          Pilih satu angka yang paling menggambarkan frekuensi perilaku Anda
+          selama 4 minggu terakhir berdasarkan pengalaman nyata.
+        </p>
+      </div>
+
       <div className="questions-wrapper">
-        {QUESTIONS.map((item, idx) => {
-          const selectedScore = answers[item.id];
-          const isAnswered = typeof selectedScore === "number";
+        {SCALE_QUESTIONS.map((item) => {
+          const selectedVal = scaleAnswers[item.id];
+          const isAnswered = typeof selectedVal === "number";
           const isMissingHighlighted = showMissingAlert && !isAnswered;
 
           return (
@@ -130,34 +177,30 @@ export default function QuizPage({ biodata, onFinishTest }) {
             >
               <div className="question-top">
                 <div className="question-num-group">
-                  <span className="question-number">Soal {idx + 1}</span>
+                  <span className="question-number">Soal {item.id}</span>
                   {isMissingHighlighted && (
                     <span className="badge-unanswered">Belum Dijawab</span>
                   )}
                 </div>
-                <span className="question-tag">
-                  {item.aspect || item.dimension}
-                </span>
+                <span className="question-tag">{item.indicator}</span>
               </div>
 
               <p className="question-text">{item.question}</p>
 
-              <div className="options-grid">
-                {ANSWER_OPTIONS.map((opt) => {
-                  const isSelected = selectedScore === opt.score;
+              <div className="scale-options-grid">
+                {SCALE_OPTIONS.map((opt) => {
+                  const isSelected = selectedVal === opt.value;
                   return (
                     <button
                       type="button"
-                      key={opt.score}
-                      className={`option-btn ${
+                      key={opt.value}
+                      className={`scale-btn ${
                         isSelected ? "option-selected" : ""
                       }`}
-                      onClick={() => handleSelectOption(item.id, opt.score)}
+                      onClick={() => handleSelectScale(item.id, opt.value)}
                     >
-                      <span className="option-radio">
-                        {isSelected ? "●" : "○"}
-                      </span>
-                      <span>{opt.label}</span>
+                      <span className="scale-num">{opt.value}</span>
+                      <span className="scale-label-text">{opt.label}</span>
                     </button>
                   );
                 })}
@@ -167,15 +210,65 @@ export default function QuizPage({ biodata, onFinishTest }) {
         })}
       </div>
 
+      {/* BAGIAN B: 5 PERTANYAAN ESAI */}
+      <div className="section-divider-card" style={{ marginTop: "32px" }}>
+        <span className="step-badge">Bagian B • 5 Pertanyaan Esai</span>
+        <h3>Uraian Studi Kasus &amp; Penyelesaian Masalah</h3>
+        <p className="muted-text">
+          Jawablah dengan uraian singkat dan jelas. Jika memungkinkan, berikan
+          contoh situasi nyata, langkah yang Anda ambil, alasan memilih langkah
+          tersebut, dan hasilnya.
+        </p>
+      </div>
+
+      <div className="questions-wrapper">
+        {ESSAY_QUESTIONS.map((item) => {
+          const textVal = essayAnswers[item.id] || "";
+          const isAnswered = textVal.trim().length > 0;
+          const isMissingHighlighted = showMissingAlert && !isAnswered;
+
+          return (
+            <div
+              id={`question-card-${item.id}`}
+              key={item.id}
+              className={`card question-card ${
+                isAnswered ? "question-answered" : ""
+              } ${isMissingHighlighted ? "question-unanswered" : ""}`}
+            >
+              <div className="question-top">
+                <div className="question-num-group">
+                  <span className="question-number">Soal {item.id} (Esai)</span>
+                  {isMissingHighlighted && (
+                    <span className="badge-unanswered">Belum Diisi</span>
+                  )}
+                </div>
+                <span className="question-tag">{item.competency}</span>
+              </div>
+
+              <p className="question-text">{item.question}</p>
+
+              <textarea
+                className="essay-textarea"
+                rows={4}
+                placeholder="Tuliskan situasi, langkah yang Anda ambil, alasan, dan hasil atau tindak lanjutnya..."
+                value={textVal}
+                onChange={(e) => handleChangeEssay(item.id, e.target.value)}
+              />
+            </div>
+          );
+        })}
+      </div>
+
       {/* Peringatan & Tombol Submit Akhir */}
       <div className="quiz-footer-submit">
-        {showMissingAlert && unansweredQuestions.length > 0 && (
+        {showMissingAlert && totalMissing > 0 && (
           <div className="submit-warning-box" role="alert">
             <strong>
-              Masih ada {unansweredQuestions.length} soal yang belum dijawab!
+              Masih ada {totalMissing} butir pertanyaan yang belum diisi!
             </strong>
             <p>
-              Silakan lengkapi jawaban pada soal: <strong>{missingNumbersText}</strong> sebelum mengirim tes.
+              Silakan lengkapi jawaban pada: <strong>{missingNumbersList}</strong>{" "}
+              sebelum mengirim asesmen.
             </p>
           </div>
         )}
@@ -185,7 +278,7 @@ export default function QuizPage({ biodata, onFinishTest }) {
           className="btn btn-primary btn-lg"
           onClick={handleManualSubmit}
         >
-          Kirim Jawaban Tes ({answeredCount}/{totalQuestions})
+          Kirim Jawaban Asesmen ({answeredCount}/{totalItems})
         </button>
       </div>
     </div>

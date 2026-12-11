@@ -1,79 +1,72 @@
 import {
-  QUESTIONS,
-  SCORE_PARAMETERS,
-  PILLAR_LIST,
-  ASPECT_LIST,
+  SCALE_QUESTIONS,
+  ESSAY_QUESTIONS,
+  SCALE_CATEGORIES,
 } from "../data/testData";
 
-export function evaluateTestResult(answers) {
+export function evaluateScaleResult(scaleAnswers = {}) {
   let totalScore = 0;
+  let answeredCount = 0;
 
-  const pillars = {};
-  PILLAR_LIST.forEach((p) => {
-    pillars[p] = { score: 0, max: 0, percentage: 0 };
-  });
-
-  const aspects = {};
-  ASPECT_LIST.forEach((a) => {
-    aspects[a] = { score: 0, max: 0, percentage: 0, pillar: "", ref: "" };
-  });
-
-  QUESTIONS.forEach((q) => {
-    const hasAnswer = typeof answers[q.id] === "number";
-    const rawScore = hasAnswer ? answers[q.id] : 0;
-
-    // Jika soal belum dijawab (waktu habis), skor = 0.
-    // Jika reverseScore = true, jawaban 0 -> 3 poin, jawaban 3 -> 0 poin.
-    const effectiveScore = !hasAnswer
-      ? 0
-      : q.reverseScore
-      ? 3 - rawScore
-      : rawScore;
-
-    totalScore += effectiveScore;
-
-    if (pillars[q.pillar]) {
-      pillars[q.pillar].score += effectiveScore;
-      pillars[q.pillar].max += 3;
-    }
-
-    if (aspects[q.aspect]) {
-      aspects[q.aspect].score += effectiveScore;
-      aspects[q.aspect].max += 3;
-      aspects[q.aspect].pillar = q.pillar;
-      aspects[q.aspect].ref = q.reference;
+  SCALE_QUESTIONS.forEach((q) => {
+    const val = scaleAnswers[q.id];
+    if (typeof val === "number" && val >= 1 && val <= 5) {
+      totalScore += val;
+      answeredCount += 1;
     }
   });
 
-  Object.keys(pillars).forEach((p) => {
-    pillars[p].percentage =
-      pillars[p].max > 0
-        ? Math.round((pillars[p].score / pillars[p].max) * 100)
-        : 0;
-  });
+  const averageNum = Number((totalScore / SCALE_QUESTIONS.length).toFixed(2));
+  const averageFormatted = averageNum.toFixed(2).replace(".", ",");
 
-  Object.keys(aspects).forEach((a) => {
-    aspects[a].percentage =
-      aspects[a].max > 0
-        ? Math.round((aspects[a].score / aspects[a].max) * 100)
-        : 0;
-  });
-
-  const matchedParam =
-    SCORE_PARAMETERS.find(
-      (p) => totalScore >= p.min && totalScore <= p.max
-    ) || SCORE_PARAMETERS[SCORE_PARAMETERS.length - 1];
+  const matched =
+    SCALE_CATEGORIES.find(
+      (cat) => averageNum >= cat.min && averageNum <= cat.max
+    ) || SCALE_CATEGORIES[0];
 
   return {
     totalScore,
-    maxScore: QUESTIONS.length * 3, // 60
-    percentage: Math.round((totalScore / (QUESTIONS.length * 3)) * 100),
-    category: matchedParam.level,
-    badgeClass: matchedParam.badgeClass,
-    description: matchedParam.description,
-    recommendation: matchedParam.recommendation,
-    pillars,
-    aspects,
+    maxScore: SCALE_QUESTIONS.length * 5, // 50
+    answeredCount,
+    averageNum,
+    averageFormatted,
+    category: matched.level,
+    badgeClass: matched.badgeClass,
+  };
+}
+
+export function evaluateEssayResult(essayGrades = {}) {
+  let totalScore = 0;
+  let gradedCount = 0;
+
+  ESSAY_QUESTIONS.forEach((q) => {
+    const gradeObj = essayGrades[q.id];
+    if (
+      gradeObj &&
+      typeof gradeObj.score === "number" &&
+      gradeObj.score >= 1 &&
+      gradeObj.score <= 5
+    ) {
+      totalScore += gradeObj.score;
+      gradedCount += 1;
+    }
+  });
+
+  const isComplete = gradedCount === ESSAY_QUESTIONS.length;
+  const averageNum =
+    gradedCount > 0
+      ? Number((totalScore / ESSAY_QUESTIONS.length).toFixed(2))
+      : 0;
+  const averageFormatted = averageNum.toFixed(2).replace(".", ",");
+
+  return {
+    totalScore,
+    maxScore: ESSAY_QUESTIONS.length * 5, // 25
+    gradedCount,
+    totalItems: ESSAY_QUESTIONS.length,
+    isComplete,
+    averageNum,
+    averageFormatted,
   };
 }
 

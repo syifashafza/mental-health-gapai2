@@ -57,7 +57,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel }) {
           {/* <div className="login-hint">
             Kredensial Default: <code>admin@gapai.id</code> / <code>gapai2026</code>
           </div> */}
-
+                    
           <div className="btn-group-row">
             <button type="button" className="btn btn-ghost" onClick={onCancel}>
               Batal
