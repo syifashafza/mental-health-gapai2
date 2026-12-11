@@ -21,16 +21,28 @@ export default function AdminDashboard({
   const [selectedId, setSelectedId] = useState(null);
   const [draftGrades, setDraftGrades] = useState({});
   const [saveMessage, setSaveMessage] = useState("");
+  const [toast, setToast] = useState(null);
 
   const selectedRecord =
     submissions.find((item) => item.id === selectedId) || null;
 
+  // Muat data penilaian hanya saat peserta yang dipilih berubah
   useEffect(() => {
-    if (selectedRecord) {
-      setDraftGrades(selectedRecord.essayGrades || {});
+    const found = submissions.find((item) => item.id === selectedId);
+    if (found) {
+      setDraftGrades(found.essayGrades || {});
       setSaveMessage("");
     }
-  }, [selectedRecord]);
+  }, [selectedId]);
+
+  // Hilangkan toast notifikasi otomatis setelah 3,5 detik
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => {
+      setToast(null);
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const totalParticipants = submissions.length;
 
@@ -62,7 +74,8 @@ export default function AdminDashboard({
       ...prev,
       [questionId]: {
         ...(prev[questionId] || { score: "", note: "" }),
-        [field]: field === "score" ? (value === "" ? "" : Number(value)) : value,
+        [field]:
+          field === "score" ? (value === "" ? "" : Number(value)) : value,
       },
     }));
     if (saveMessage) setSaveMessage("");
@@ -71,7 +84,13 @@ export default function AdminDashboard({
   const handleSaveGrades = () => {
     if (!selectedRecord) return;
     onSaveEssayEvaluation(selectedRecord.id, draftGrades);
-    setSaveMessage("Penilaian & catatan esai berhasil disimpan.");
+
+    const msg = `Penilaian & catatan esai untuk ${selectedRecord.biodata.fullName} berhasil disimpan.`;
+    setSaveMessage(msg);
+    setToast({
+      title: "Berhasil Disimpan",
+      message: msg,
+    });
   };
 
   const handleExportCSV = () => {
@@ -130,6 +149,25 @@ export default function AdminDashboard({
 
   return (
     <div className="container page-section">
+      {/* NOTIFIKASI TOAST MELAYANG */}
+      {toast && (
+        <div className="toast-notification" role="status" aria-live="polite">
+          <div className="toast-icon">✓</div>
+          <div className="toast-body">
+            <strong>{toast.title}</strong>
+            <p>{toast.message}</p>
+          </div>
+          <button
+            type="button"
+            className="toast-close"
+            onClick={() => setToast(null)}
+            aria-label="Tutup pemberitahuan"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="admin-header-bar">
         <div>
           <span className="step-badge">Panel Admin HRD</span>
@@ -532,7 +570,8 @@ export default function AdminDashboard({
                     {saveMessage && (
                       <div
                         className="info-callout"
-                        style={{ marginTop: "14px" }}
+                        style={{ marginTop: "16px" }}
+                        role="status"
                       >
                         <strong>✓ {saveMessage}</strong>
                       </div>
