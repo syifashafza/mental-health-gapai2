@@ -1040,3 +1040,72 @@ body {
   font-size: 0.82rem;
   color: var(--muted);
 }
+
+/* NOTIFIKASI TOAST SIMPAN PENILAIAN */
+.toast-notification {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  z-index: 200;
+  background: var(--surface);
+  border: 1px solid var(--green);
+  border-left: 5px solid var(--green);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 12px 30px rgba(35, 31, 51, 0.18);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 380px;
+  animation: slideInRight 0.25s ease-out;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.toast-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green);
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-body strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #1f5c2d;
+}
+
+.toast-body p {
+  font-size: 0.82rem;
+  color: var(--text);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.toast-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 2px 4px;
+}
+
+.toast-close:hover {
+  color: var(--text);
+}
